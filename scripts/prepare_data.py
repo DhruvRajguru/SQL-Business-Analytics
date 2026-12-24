@@ -4,14 +4,40 @@ Download the original workbook from https://archive.ics.uci.edu/dataset/352/onli
 and save it as data/raw/OnlineRetail.xlsx. Source data is intentionally not committed.
 """
 from pathlib import Path
+
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data" / "raw" / "OnlineRetail.xlsx"
 OUTPUT = ROOT / "data" / "processed" / "online_retail.csv"
 
-REQUIRED = ["InvoiceNo", "StockCode", "Description", "Quantity", "InvoiceDate",
-            "UnitPrice", "CustomerID", "Country"]
+REQUIRED = [
+    "InvoiceNo", "StockCode", "Description", "Quantity",
+    "InvoiceDate", "UnitPrice", "CustomerID", "Country",
+]
+
+
+def prepare_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Validate and normalize the expected source columns without mutating input."""
+    missing = sorted(set(REQUIRED) - set(frame.columns))
+    if missing:
+        raise ValueError(f"Workbook is missing required columns: {missing}")
+
+    prepared = frame[REQUIRED].copy()
+    for column in ("InvoiceNo", "StockCode", "Description", "Country"):
+        prepared[column] = prepared[column].astype("string").str.strip()
+
+    prepared["Quantity"] = pd.to_numeric(
+        prepared["Quantity"], errors="coerce"
+    ).astype("Int64")
+    prepared["UnitPrice"] = pd.to_numeric(prepared["UnitPrice"], errors="coerce")
+    prepared["CustomerID"] = pd.to_numeric(
+        prepared["CustomerID"], errors="coerce"
+    ).astype("Int64")
+    prepared["InvoiceDate"] = pd.to_datetime(
+        prepared["InvoiceDate"], errors="coerce"
+    )
+    return prepared
 
 
 def main() -> None:
@@ -20,20 +46,8 @@ def main() -> None:
             f"Source workbook not found: {SOURCE}. Download it from the UCI dataset page."
         )
 
-    frame = pd.read_excel(SOURCE, engine="openpyxl")
-    missing = sorted(set(REQUIRED) - set(frame.columns))
-    if missing:
-        raise ValueError(f"Workbook is missing required columns: {missing}")
-
-    frame = frame[REQUIRED].copy()
-    frame["InvoiceNo"] = frame["InvoiceNo"].astype("string").str.strip()
-    frame["StockCode"] = frame["StockCode"].astype("string").str.strip()
-    frame["Description"] = frame["Description"].astype("string").str.strip()
-    frame["Country"] = frame["Country"].astype("string").str.strip()
-    frame["Quantity"] = pd.to_numeric(frame["Quantity"], errors="coerce").astype("Int64")
-    frame["UnitPrice"] = pd.to_numeric(frame["UnitPrice"], errors="coerce")
-    frame["CustomerID"] = pd.to_numeric(frame["CustomerID"], errors="coerce").astype("Int64")
-    frame["InvoiceDate"] = pd.to_datetime(frame["InvoiceDate"], errors="coerce")
+    source_frame = pd.read_excel(SOURCE, engine="openpyxl")
+    frame = prepare_frame(source_frame)
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(OUTPUT, index=False, date_format="%Y-%m-%d %H:%M:%S")
